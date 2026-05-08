@@ -6,6 +6,13 @@ import {
   GuessEntry,
 } from '../types/game'
 import { calculateProximity, calculateScore } from '../utils/scoring'
+import {
+  playTooHigh,
+  playTooLow,
+  playHint,
+  playWin,
+  playLose,
+} from '../utils/sound'
 
 const initialState: GameState = {
   status: 'idle',
@@ -31,7 +38,6 @@ export function useGame() {
     }
   }, [])
 
-  // Start timer on first guess (not on game start, per spec)
   const ensureTimerRunning = useCallback((startTime: number) => {
     if (timerRef.current) return
     timerRef.current = setInterval(() => {
@@ -42,11 +48,7 @@ export function useGame() {
           : 0,
       }))
     }, 1000)
-    // Sync startTime into state if not already set
-    setState((prev) => ({
-      ...prev,
-      startTime: prev.startTime ?? startTime,
-    }))
+    setState((prev) => ({ ...prev, startTime: prev.startTime ?? startTime }))
   }, [])
 
   useEffect(() => {
@@ -65,7 +67,6 @@ export function useGame() {
         difficulty,
         secret,
         attemptsLeft: config.maxAttempts,
-        // startTime set to null — timer begins on first guess
         startTime: null,
         elapsedSeconds: 0,
       })
@@ -79,15 +80,11 @@ export function useGame() {
 
       const value = parseInt(prev.currentGuess, 10)
       const config = DIFFICULTY_CONFIGS[prev.difficulty]
-
       if (isNaN(value) || value < config.min || value > config.max) return prev
 
-      // Start timer on first guess
       const now = Date.now()
       const startTime = prev.startTime ?? now
-      if (!prev.startTime) {
-        ensureTimerRunning(startTime)
-      }
+      if (!prev.startTime) ensureTimerRunning(startTime)
 
       const isCorrect = value === prev.secret
       const hint: GuessEntry['hint'] = value > prev.secret ? 'too-high' : 'too-low'
@@ -101,6 +98,8 @@ export function useGame() {
         const elapsed = Math.floor((now - startTime) / 1000)
         const attemptsUsed = config.maxAttempts - newAttemptsLeft
         const score = calculateScore(prev.difficulty, elapsed, attemptsUsed)
+        // Fire sounds after state update
+        setTimeout(playWin, 0)
         return {
           ...prev,
           status: 'won',
@@ -115,6 +114,7 @@ export function useGame() {
 
       if (newAttemptsLeft === 0) {
         stopTimer()
+        setTimeout(playLose, 0)
         return {
           ...prev,
           status: 'lost',
@@ -124,6 +124,12 @@ export function useGame() {
           startTime,
         }
       }
+
+      // Play directional + proximity hint sounds
+      setTimeout(() => {
+        if (hint === 'too-high') playTooHigh(); else playTooLow()
+        playHint(proximity)
+      }, 0)
 
       return {
         ...prev,
@@ -148,12 +154,5 @@ export function useGame() {
     setState(initialState)
   }, [stopTimer])
 
-  return {
-    state,
-    startGame,
-    submitGuess,
-    setCurrentGuess,
-    setPlayerName,
-    resetGame,
-  }
+  return { state, startGame, submitGuess, setCurrentGuess, setPlayerName, resetGame }
 }
