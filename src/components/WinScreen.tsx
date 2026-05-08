@@ -8,8 +8,11 @@ interface WinProps {
   difficulty: Difficulty
   attemptsUsed: number
   elapsedSeconds: number
+  scoreSaved: boolean
+  onSaveScore: () => void
   onPlayAgain: (d: Difficulty) => void
   onChangeMode: () => void
+  onViewLeaderboard: () => void
 }
 
 function useCountUp(target: number, duration = 1200) {
@@ -42,8 +45,11 @@ export function WinScreen({
   difficulty,
   attemptsUsed,
   elapsedSeconds,
+  scoreSaved,
+  onSaveScore,
   onPlayAgain,
   onChangeMode,
+  onViewLeaderboard,
 }: WinProps) {
   const cfg = DIFFICULTY_CONFIGS[difficulty]
   const animatedScore = useCountUp(score)
@@ -55,7 +61,7 @@ export function WinScreen({
     return `${m}:${sec.toString().padStart(2, '0')}`
   }
 
-  // Simple canvas confetti burst
+  // Canvas confetti burst
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -65,24 +71,16 @@ export function WinScreen({
     canvas.width = canvas.offsetWidth
     canvas.height = canvas.offsetHeight
 
-    const particles: {
-      x: number; y: number; vx: number; vy: number
-      color: string; size: number; life: number
-    }[] = []
-
     const colors = ['#818CF8', '#C084FC', '#F472B6', '#34D399', '#FBBF24', '#60A5FA']
-
-    for (let i = 0; i < 120; i++) {
-      particles.push({
-        x: canvas.width / 2,
-        y: canvas.height * 0.3,
-        vx: (Math.random() - 0.5) * 12,
-        vy: (Math.random() - 0.7) * 12,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        size: Math.random() * 6 + 3,
-        life: 1,
-      })
-    }
+    const particles = Array.from({ length: 120 }, () => ({
+      x: canvas.width / 2,
+      y: canvas.height * 0.25,
+      vx: (Math.random() - 0.5) * 14,
+      vy: (Math.random() - 0.8) * 12,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      size: Math.random() * 6 + 3,
+      life: 1,
+    }))
 
     let animId: number
     const draw = () => {
@@ -90,8 +88,8 @@ export function WinScreen({
       particles.forEach((p) => {
         p.x += p.vx
         p.y += p.vy
-        p.vy += 0.25
-        p.life -= 0.016
+        p.vy += 0.28
+        p.life -= 0.014
         ctx.globalAlpha = Math.max(0, p.life)
         ctx.fillStyle = p.color
         ctx.beginPath()
@@ -160,7 +158,34 @@ export function WinScreen({
           ))}
         </motion.div>
 
-        {/* Buttons */}
+        {/* Save score / leaderboard */}
+        <motion.div variants={itemVariants} className="w-full">
+          {!scoreSaved ? (
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSaveScore}
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400
+                text-white font-bold transition-colors mb-3 flex items-center justify-center gap-2"
+            >
+              ⭐ Save Score to Leaderboard
+            </motion.button>
+          ) : (
+            <motion.button
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onViewLeaderboard}
+              className="w-full py-3 rounded-xl bg-amber-500/20 border border-amber-500/40
+                text-amber-300 font-bold transition-colors mb-3 flex items-center justify-center gap-2"
+            >
+              🏆 View Leaderboard
+            </motion.button>
+          )}
+        </motion.div>
+
+        {/* Play again / change mode */}
         <motion.div variants={itemVariants} className="flex gap-3 w-full">
           <motion.button
             onClick={onChangeMode}

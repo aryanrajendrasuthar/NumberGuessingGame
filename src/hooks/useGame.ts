@@ -24,7 +24,16 @@ export function useGame() {
   const [state, setState] = useState<GameState>(initialState)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const startTimer = useCallback(() => {
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+
+  // Start timer on first guess (not on game start, per spec)
+  const ensureTimerRunning = useCallback((startTime: number) => {
+    if (timerRef.current) return
     timerRef.current = setInterval(() => {
       setState((prev) => ({
         ...prev,
@@ -33,13 +42,11 @@ export function useGame() {
           : 0,
       }))
     }, 1000)
-  }, [])
-
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
-    }
+    // Sync startTime into state if not already set
+    setState((prev) => ({
+      ...prev,
+      startTime: prev.startTime ?? startTime,
+    }))
   }, [])
 
   useEffect(() => {
@@ -52,19 +59,18 @@ export function useGame() {
       const config = DIFFICULTY_CONFIGS[difficulty]
       const secret =
         Math.floor(Math.random() * (config.max - config.min + 1)) + config.min
-      const now = Date.now()
       setState({
         ...initialState,
         status: 'playing',
         difficulty,
         secret,
         attemptsLeft: config.maxAttempts,
-        startTime: now,
+        // startTime set to null — timer begins on first guess
+        startTime: null,
         elapsedSeconds: 0,
       })
-      startTimer()
     },
-    [startTimer, stopTimer],
+    [stopTimer],
   )
 
   const submitGuess = useCallback(() => {
@@ -76,6 +82,13 @@ export function useGame() {
 
       if (isNaN(value) || value < config.min || value > config.max) return prev
 
+      // Start timer on first guess
+      const now = Date.now()
+      const startTime = prev.startTime ?? now
+      if (!prev.startTime) {
+        ensureTimerRunning(startTime)
+      }
+
       const isCorrect = value === prev.secret
       const hint: GuessEntry['hint'] = value > prev.secret ? 'too-high' : 'too-low'
       const proximity = calculateProximity(value, prev.secret, config.max)
@@ -85,9 +98,7 @@ export function useGame() {
 
       if (isCorrect) {
         stopTimer()
-        const elapsed = prev.startTime
-          ? Math.floor((Date.now() - prev.startTime) / 1000)
-          : 0
+        const elapsed = Math.floor((now - startTime) / 1000)
         const attemptsUsed = config.maxAttempts - newAttemptsLeft
         const score = calculateScore(prev.difficulty, elapsed, attemptsUsed)
         return {
@@ -96,6 +107,7 @@ export function useGame() {
           guesses: newGuesses,
           currentGuess: '',
           attemptsLeft: newAttemptsLeft,
+          startTime,
           score,
           elapsedSeconds: elapsed,
         }
@@ -109,6 +121,7 @@ export function useGame() {
           guesses: newGuesses,
           currentGuess: '',
           attemptsLeft: 0,
+          startTime,
         }
       }
 
@@ -117,9 +130,10 @@ export function useGame() {
         guesses: newGuesses,
         currentGuess: '',
         attemptsLeft: newAttemptsLeft,
+        startTime,
       }
     })
-  }, [stopTimer])
+  }, [stopTimer, ensureTimerRunning])
 
   const setCurrentGuess = useCallback((value: string) => {
     setState((prev) => ({ ...prev, currentGuess: value }))
